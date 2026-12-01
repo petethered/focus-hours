@@ -13,7 +13,7 @@ A Chrome extension that blocks distracting sites on a schedule. By default it bl
 - **Open tabs are caught.** When a block starts, tabs already on a blocked site switch to the block page, which shows the title and address of the page you were on. When the block ends, those tabs go back to that page (reloaded).
 - **A block page with some attitude.** It shows a random snarky headline, your own message, a count of how many times you've tried the site today, and a productivity quote.
 - **Search results can still get through.** Tick "from search" for a site and a link you click in Google, Bing or DuckDuckGo opens. You stay in the section you landed in — that subreddit, or that one video — and the rest of the site stays blocked. Typing the address yourself is still blocked.
-- **A slow escape hatch.** The unblock button counts down 10 seconds before it can be clicked. The countdown only runs while the tab is visible. Unblocking lifts the block on that one site for 10 minutes, then it comes back.
+- **A slow escape hatch.** The unblock button counts down 10 seconds before it can be clicked. The countdown only runs while the tab is visible. Unblocking lifts the block on that one site for 10 minutes, then it comes back. Pages handed back when a block lifts, by an unblock or the end of a window, don't autoplay: video and audio stay paused until you click or press a key in the page.
 - **Your pages survive a reload.** Chrome closes every tab showing an extension's page when the extension reloads or updates. Each blocked tab's address is kept in storage too, so the settings page can offer those pages back afterwards. While a site is still blocked, reopening returns to the block page rather than the site.
 - **Stats that build up.** The settings page charts the last 14 days: a bar per day, split by site, with the numbers beside it — today's attempts, the site you reach for most, how often you unblocked, and your busiest and quietest days.
 - **Light and dark themes** that follow your system setting.
@@ -59,6 +59,7 @@ Changes take effect immediately, with no reload needed.
 | `declarativeNetRequest` | Redirect blocked sites to the block page before they load |
 | `tabs` | Find open tabs on a blocked site when a block starts, and restore them when it ends |
 | `webNavigation` | Notice when a page opened from a search wanders out of its section, on sites that switch pages without a reload |
+| `scripting` | Keep a page from autoplaying when it's handed back after an unblock or at the end of a window |
 | `alarms` | Wake up exactly when the schedule starts or ends, or an unblock expires |
 | `storage` | Save your settings |
 | Host access to all sites | Needed to redirect any site you choose to block, and to fetch the quote |
@@ -69,7 +70,7 @@ Everything runs through one function in the service worker, `sync()`. It runs wh
 
 1. works out which sites should be blocked right now (schedule minus active unblocks),
 2. replaces the `declarativeNetRequest` redirect rules to match,
-3. sends open tabs on blocked sites to the block page, and returns tabs whose site is no longer blocked,
+3. sends open tabs on blocked sites to the block page, and returns tabs whose site is no longer blocked (with autoplay held until you click or press a key),
 4. sets a single alarm for the next moment anything can change.
 
 When a site allows search results, a higher-priority rule lets page loads through whose initiator is one of the search sources. The service worker then gives that tab a pass covering the section the page landed in: the first two path segments of the URL, such as `/r/programming`. A URL with no section, like `/watch?v=abc`, covers that one page.
@@ -91,6 +92,7 @@ src/
   history.js       day-by-day attempts and unblocks, and the stats drawn from them
   searchPass.js    default search sources, and the section a search-opened page covers
   lostPages.js     pages left behind when Chrome closes a blocked tab
+  autoplay.js      holds autoplay on a page handed back when a block lifts
   content.js       headlines and fallback quotes
   quote.js         ZenQuotes fetch with timeout and fallback
   storage.js       settings, unblocks and attempts in chrome.storage.local

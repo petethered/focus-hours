@@ -10,7 +10,7 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage", "alarms", "declarativeNetRequest", "tabs", "webNavigation"],
+  "permissions": ["storage", "alarms", "declarativeNetRequest", "tabs", "webNavigation", "scripting"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "src/background.js",

@@ -27,6 +27,7 @@ src/
   history.js       day-by-day attempts and unblocks, and stats drawn from them
   searchPass.js    default search sources, and the section a search-opened page covers
   lostPages.js     pages left behind when Chrome closes a blocked tab
+  autoplay.js      holds autoplay on a page handed back when a block lifts
   content.js       headlines and fallback quotes
   quote.js         ZenQuotes fetch with timeout and fallback
   storage.js       settings, unblocks, passes, history in chrome.storage.local

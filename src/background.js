@@ -13,6 +13,7 @@ import {
 import { sectionScope, sectionPattern, isWithinScope } from './searchPass.js';
 import { recordEvent, dayCount, pruneHistory } from './history.js';
 import { reconcile, mergeLostPages, reopenTarget } from './lostPages.js';
+import { holdAutoplay } from './autoplay.js';
 import {
   DEFAULT_SETTINGS,
   getSettings,
@@ -36,6 +37,11 @@ const ALARM_NAME = 'sync';
 const BLOCKED_PAGE_BASE = chrome.runtime.getURL(BLOCKED_PAGE_PATH);
 // Session rules are keyed by tab, well clear of the dynamic rule ids.
 const PASS_RULE_OFFSET = 1_000_000;
+
+// Tabs the sweep has just sent back to their page, waiting for that page to
+// commit so autoplay can be held. Memory only: if the worker dies in between,
+// the page simply plays, which is no worse than before.
+const restoringTabs = new Set();
 
 // Syncs and navigation handling are chained so they never interleave: a page load
 // and the history update a site fires milliseconds later are handled in order.
@@ -222,13 +228,17 @@ async function updateTabs(blocked) {
     tabs.map(async (tab) => {
       const target = tabRedirect(tab, blocked, BLOCKED_PAGE_BASE);
       if (!target) return;
+      const restoring = !target.startsWith(BLOCKED_PAGE_BASE);
+      // Marked before navigating, so the commit can't arrive first.
+      if (restoring) restoringTabs.add(tab.id);
       try {
         await chrome.tabs.update(tab.id, { url: target });
       } catch {
         // Tab closed or navigated away mid-sweep; the next sync will reconcile.
+        restoringTabs.delete(tab.id);
         return;
       }
-      const site = target.startsWith(BLOCKED_PAGE_BASE) ? matchingSite(tab.url, blocked) : null;
+      const site = restoring ? null : matchingSite(tab.url, blocked);
       if (site) {
         records[tab.id] = { site, url: tab.url, title: tab.title ?? '', at: Date.now() };
         changed = true;
@@ -359,20 +369,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 chrome.webNavigation.onCommitted.addListener((details) => {
-  if (details.frameId === 0) enqueue(() => onPageLoad(details));
+  if (details.frameId !== 0) return;
+  if (restoringTabs.delete(details.tabId)) holdRestoredAutoplay(details.tabId);
+  enqueue(() => onPageLoad(details));
 });
+
+// Off the queue on purpose: it touches no storage, and waiting behind a sync
+// would give the player time to start.
+function holdRestoredAutoplay(tabId) {
+  chrome.scripting
+    .executeScript({ target: { tabId }, func: holdAutoplay, injectImmediately: true })
+    .catch(() => {
+      // Tab closed, or the page isn't one scripts can run in; nothing to hold.
+    });
+}
 
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
   if (details.frameId === 0) enqueue(() => onInPageNavigation(details));
 });
 
-chrome.tabs.onRemoved.addListener((tabId) =>
-  enqueue(async () => {
+chrome.tabs.onRemoved.addListener((tabId) => {
+  restoringTabs.delete(tabId);
+  return enqueue(async () => {
     await revokePass(tabId);
     // You closed it yourself, so the page is not lost.
     await forgetBlockedTab(tabId);
-  }),
-);
+  });
+});
 
 // The same page carries on under a new tab id (a prerender taking over, say).
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) =>
