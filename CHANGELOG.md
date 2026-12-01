@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 - 2026-12-01
+
+- Pages handed back when a block lifts, by the unblock button or the end of a window, no longer autoplay. Video and audio stay paused until you click or press a key in the page.
+- Adds the `scripting` permission, used to hold that autoplay. Host access was already granted, so there's no new install warning.
+
 ## 0.5.0 - 2026-11-17
 
 The first tagged release. It covers everything built so far (September to October 2026).
